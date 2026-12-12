@@ -1,0 +1,66 @@
+/**
+ * REAL — app.js  (trang KHÁCH HÀNG)
+ * ---------------------------------------------------------------------------
+ * 1. Nạp dịch vụ + nội dung (từ máy chủ, hoặc localStorage ở chế độ demo).
+ * 2. Dựng giao diện bằng DOM an toàn (không innerHTML với dữ liệu động).
+ * 3. Xử lý biểu mẫu đặt đơn: kiểm tra → gửi → hiện mã đơn → mở Zalo với tin nhắn soạn sẵn.
+ */
+(function () {
+  'use strict';
+
+  const S = window.RealShared;
+  const API = window.RealAPI;
+  const { el, $, $$, clear, toast, modal, copyText } = window.RealUI;
+  const UI = window.RealUI;
+
+  /** Biểu tượng SVG cho từng loại dịch vụ (chuỗi tĩnh trong mã, không phải dữ liệu người dùng). */
+  const ICONS = {
+    level: '<path d="M12 3l7 7h-4v8H9v-8H5z"/><path d="M5 21h14"/>',
+    mastery: '<path d="M14.5 3.5l6 6-9 9H5.5v-6z"/><path d="M13 5l6 6"/>',
+    beli: '<circle cx="12" cy="12" r="8.5"/><path d="M14.8 9.3c-.6-.8-1.6-1.2-2.8-1.2-1.6 0-2.8.8-2.8 2s1 1.7 2.8 2 2.8.8 2.8 2-1.2 2-2.8 2c-1.2 0-2.3-.5-2.9-1.3M12 6v2M12 16v2"/>',
+    fragment: '<path d="M12 2.5l8 5v9l-8 5-8-5v-9z"/><path d="M12 12l8-4.5M12 12v9.5M12 12L4 7.5"/>',
+    raid: '<path d="M12 3l8 3v5c0 5-3.4 8.4-8 10-4.6-1.6-8-5-8-10V6z"/><path d="M9 11l3 3 3-3M12 8v6"/>',
+    boss: '<path d="M5 20v-5a7 7 0 0114 0v5"/><path d="M9 14h.01M15 14h.01M10 20v-3M14 20v-3M12 20v-3"/>',
+    other: '<circle cx="12" cy="12" r="1.4"/><circle cx="5.5" cy="12" r="1.4"/><circle cx="18.5" cy="12" r="1.4"/>',
+  };
+  const svgIcon = (name) => {
+    const wrap = document.createElement('span');
+    wrap.className = 'svc__icon';
+    wrap.innerHTML =
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+      (ICONS[name] || ICONS.other) + '</svg>';
+    return wrap;
+  };
+
+  let content = null;
+  let services = [];
+
+  /* ------------------------------ Nội dung ------------------------------ */
+
+  const get = (obj, path) => path.split('.').reduce((o, k) => (o == null ? undefined : o[k]), obj);
+
+  /** Gán nội dung vào mọi phần tử có data-bind="đường.dẫn". */
+  function applyContent() {
+    $$('[data-bind]').forEach((node) => {
+      const v = get(content, node.dataset.bind);
+      if (typeof v === 'string') node.textContent = v;
+    });
+    // Tiêu đề hero: tô đỏ cụm "REAL" (tạo bằng DOM, không dùng innerHTML)
+    const h1 = $('.hero__title');
+    if (h1) {
+      const parts = h1.textContent.split(/(REAL)/);
+      clear(h1);
+      parts.forEach((p) => h1.append(p === 'REAL' ? el('span', { class: 'accent' }, p) : document.createTextNode(p)));
+    }
+    // Liên kết Zalo (chỉ chấp nhận https://zalo.me/<số>)
+    const link = S.safeZaloLink(get(content, 'contact.zaloLink'));
+    $$('[data-zalo]').forEach((a) => { a.href = link; });
+    const copyright = get(content, 'footer.copyright') || '';
+    $('#copyright').textContent = copyright.replace('{year}', String(new Date().getFullYear()));
+    document.title = 'REAL — ' + (get(content, 'hero.badge') || 'Blox Fruits Account Care Service');
+  }
+
+  function renderBenefits() {
+    const host = clear($('#benefit-list'));
+    (get(content, 'benefits.items') || []).forEach((b, i) => {
+      host.append(
